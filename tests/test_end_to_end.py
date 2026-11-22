@@ -166,7 +166,7 @@ class EndToEndTest(unittest.IsolatedAsyncioTestCase):
         await self.telegram_mock.wait_for_sent(1)
         message = self.telegram_mock.sent[0]
         self.assertIn("Breaking Bad", message["text"])
-        self.assertIn("Requested Seasons", message["text"])
+        self.assertIn("Seasons: <b>", message["text"])
 
         self.telegram_mock.push_callback(
             "decline:2", ADMIN_CHAT, message["message_id"], is_photo=True

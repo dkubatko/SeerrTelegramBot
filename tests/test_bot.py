@@ -47,6 +47,11 @@ def make_config(**overrides: Any) -> Config:
     return Config(**base)  # type: ignore[arg-type]
 
 
+
+def status_paragraph(card: str) -> str:
+    """The download status sits between the request details and the people."""
+    return card.split("\n\n")[-2]
+
 class FakeTelegram:
     def __init__(self) -> None:
         self.sent: list[dict[str, Any]] = []
@@ -369,7 +374,7 @@ class TestPayloadParsing(unittest.TestCase):
         self.assertEqual(len(paragraphs), 3)
         self.assertIn("Breaking Bad", paragraphs[0].split("\n")[0])
         self.assertIn("<i>Walter White", paragraphs[0].split("\n")[1])
-        self.assertIn("Requested Seasons", paragraphs[1])
+        self.assertIn("Seasons: <b>", paragraphs[1])
         self.assertTrue(paragraphs[2].startswith("👤 Requested by"))
 
     def test_decision_line_follows_the_requester(self):
@@ -397,13 +402,28 @@ class TestPayloadParsing(unittest.TestCase):
         text = RequestNotification(payload).pending_text(CAPTION_LIMIT)
 
         self.assertLessEqual(len(text), CAPTION_LIMIT)
-        self.assertIn("Requested Seasons", text)
+        self.assertIn("Seasons: <b>", text)
         self.assertTrue(text.split("\n\n")[-1].startswith("👤 Requested by"))
 
     def test_seasons_appear_in_the_message(self):
         text = RequestNotification(pending_payload(REQUESTS["2"])).pending_text(1024)
-        self.assertIn("Requested Seasons", text)
+        self.assertIn("Seasons: <b>", text)
+        self.assertNotIn("Requested Seasons", text)
         self.assertIn("1, 2", text)
+
+    def test_status_comes_before_the_people(self):
+        notification = RequestNotification(pending_payload(REQUESTS["3"]))
+        text = notification.resolved_text(
+            "approve", "@dan", 4096, status="⏳ Waiting for download"
+        )
+        paragraphs = text.split("\n\n")
+
+        self.assertEqual(len(paragraphs), 4)
+        self.assertIn("Breaking Bad", paragraphs[0])
+        self.assertIn("Seasons: <b>", paragraphs[1])
+        self.assertEqual(paragraphs[2], "⏳ Waiting for download")
+        self.assertTrue(paragraphs[3].startswith("👤 Requested by"))
+        self.assertTrue(paragraphs[3].endswith("✅ Approved by <b>@dan</b>"))
 
 
 class TestWebhookRouting(unittest.IsolatedAsyncioTestCase):
@@ -695,7 +715,7 @@ class TestDecisions(unittest.IsolatedAsyncioTestCase):
             {"notification_type": "MEDIA_APPROVED", "request": {"request_id": "1"}}
         )
 
-        self.assertTrue(telegram.sent[-1]["text"].endswith("▶️ Available in Plex"))
+        self.assertEqual(status_paragraph(telegram.sent[-1]["text"]), "▶️ Available in Plex")
 
     async def test_press_from_another_user_in_the_chat_is_rejected(self):
         """Identity comes from the sender, never from the chat alone."""
@@ -765,8 +785,8 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
         _, telegram, _ = await self._approve()
         card = telegram.sent[-1]["text"]
 
-        self.assertTrue(card.endswith("⏳ Waiting for download"))
-        self.assertIn("Approved by <b>@dan</b>\n\n⏳", card)
+        self.assertEqual(status_paragraph(card), "⏳ Waiting for download")
+        self.assertIn("⏳ Waiting for download\n\n👤 Requested by", card)
 
     async def test_denial_has_nothing_to_wait_for(self):
         bot, telegram, _ = build_bot()
@@ -789,7 +809,7 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(telegram.sent), before + 1, "should re-send, not edit")
         self.assertEqual(telegram.edits, [])
         card = telegram.sent[-1]["text"]
-        self.assertTrue(card.endswith("▶️ Available in Plex"))
+        self.assertEqual(status_paragraph(card), "▶️ Available in Plex")
         self.assertNotIn("Waiting for download", card)
         self.assertIn("Approved by <b>@dan</b>", card, "the decider is preserved")
 
@@ -803,7 +823,7 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(telegram.sent), before + 1, "should re-send, not edit")
         card = telegram.sent[-1]["text"]
-        self.assertTrue(card.endswith("⚠️ Failed to process"))
+        self.assertEqual(status_paragraph(card), "⚠️ Failed to process")
         self.assertNotIn("Waiting for download", card)
         self.assertIn("Approved by <b>@dan</b>", card)
 
@@ -814,7 +834,7 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
                 {"notification_type": kind, "request": {"request_id": "1"}}
             )
 
-        self.assertTrue(telegram.sent[-1]["text"].endswith("▶️ Available in Plex"))
+        self.assertEqual(status_paragraph(telegram.sent[-1]["text"]), "▶️ Available in Plex")
 
     async def test_failure_for_an_untracked_request_is_ignored(self):
         bot, telegram, _ = build_bot()
@@ -849,7 +869,7 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
         )
 
         card = telegram.sent[-1]["text"]
-        self.assertTrue(card.endswith("⚠️ Failed to process"))
+        self.assertEqual(status_paragraph(card), "⚠️ Failed to process")
         self.assertIn("Approved automatically", card)
 
     async def test_availability_for_an_untracked_request_is_ignored(self):
@@ -881,7 +901,7 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
             {"notification_type": "MEDIA_APPROVED", "request": {"request_id": "1"}}
         )
 
-        self.assertTrue(telegram.sent[-1]["text"].endswith("⏳ Waiting for download"))
+        self.assertEqual(status_paragraph(telegram.sent[-1]["text"]), "⏳ Waiting for download")
 
 
 class TestAutoApproval(unittest.IsolatedAsyncioTestCase):
@@ -901,7 +921,7 @@ class TestAutoApproval(unittest.IsolatedAsyncioTestCase):
         card = telegram.sent[0]["text"]
         self.assertIn("✅ Approved automatically", card)
         self.assertNotIn("Approved by", card)
-        self.assertTrue(card.endswith("⏳ Waiting for download"))
+        self.assertEqual(status_paragraph(card), "⏳ Waiting for download")
 
     async def test_the_card_carries_no_decision_buttons(self):
         bot, telegram, _ = build_bot(seerr_public_url="http://192.168.1.10:5055")
@@ -921,7 +941,7 @@ class TestAutoApproval(unittest.IsolatedAsyncioTestCase):
         )
 
         card = telegram.sent[-1]["text"]
-        self.assertTrue(card.endswith("▶️ Available in Plex"))
+        self.assertEqual(status_paragraph(card), "▶️ Available in Plex")
         self.assertIn("Approved automatically", card)
 
     async def test_an_existing_card_is_replaced_not_duplicated(self):
@@ -968,7 +988,7 @@ class TestStatePersistence(unittest.TestCase):
         self.assertEqual(restored.decision, "approve")
         self.assertEqual(restored.actor, "@dan")
         self.assertIn("Breaking Bad", restored.notification.subject)
-        self.assertIn("Requested Seasons", restored.notification.pending_text(1024))
+        self.assertIn("Seasons: <b>", restored.notification.pending_text(1024))
 
     def test_an_automatic_approval_survives_with_no_actor(self):
         sent = self._sample()
@@ -1136,7 +1156,7 @@ class TestCommands(unittest.IsolatedAsyncioTestCase):
         card = telegram.sent[-1]["text"]
         self.assertNotIn("Walter White", card)
         self.assertIn("Breaking Bad", card)
-        self.assertIn("Requested Seasons", card)
+        self.assertIn("Seasons: <b>", card)
 
     async def test_synopsis_on_restores_it(self):
         bot, telegram, _ = build_bot()
@@ -1167,7 +1187,7 @@ class TestCommands(unittest.IsolatedAsyncioTestCase):
         redraw = telegram.edits[0]
         self.assertEqual(redraw["message_id"], card["message_id"])
         self.assertNotIn("Walter White", redraw["text"])
-        self.assertIn("Requested Seasons", redraw["text"])
+        self.assertIn("Seasons: <b>", redraw["text"])
         self.assertEqual(
             len(telegram.sent), sent_before + 1, "only the confirmation is posted"
         )
@@ -1196,7 +1216,7 @@ class TestCommands(unittest.IsolatedAsyncioTestCase):
 
         redraw = telegram.edits[-1]
         self.assertIn("Approved by <b>@dan</b>", redraw["text"])
-        self.assertTrue(redraw["text"].endswith("▶️ Available in Plex"))
+        self.assertEqual(status_paragraph(redraw["text"]), "▶️ Available in Plex")
 
     async def test_a_redraw_that_fails_does_not_stop_the_rest(self):
         bot, telegram, _ = build_bot()

@@ -14,10 +14,15 @@ DECISIONS = {
     "decline": "🚫 Denied",
 }
 
-# Progress after approval, shown as the card's last paragraph.
+# Progress after approval, shown right after the request details.
 STATUS_WAITING = "⏳ Waiting for download"
 STATUS_AVAILABLE = "▶️ Available in Plex"
 STATUS_FAILED = "⚠️ Failed to process"
+
+# Seerr's labels for webhook "extra" fields, shortened for the card.
+EXTRA_LABELS = {
+    "Requested Seasons": "Seasons",
+}
 
 # Shortest description worth keeping; below this the line is just noise.
 MIN_DESCRIPTION = 40
@@ -59,7 +64,7 @@ class RequestNotification:
         self.has_requester = bool(requester)
 
         self.extra = [
-            (item.get("name"), item.get("value"))
+            (EXTRA_LABELS.get(item.get("name"), item.get("name")), item.get("value"))
             for item in (payload.get("extra") or [])
             if isinstance(item, dict) and item.get("name")
         ]
@@ -97,7 +102,8 @@ class RequestNotification:
         status: str | None = None,
         with_description: bool = True,
     ) -> str:
-        """Title and description, then request details, then who is involved.
+        """Title and description, then request details, then download status,
+        then who is involved.
 
         Each of those is its own paragraph, and empty ones disappear rather
         than leaving a gap.
@@ -115,7 +121,7 @@ class RequestNotification:
         if decision:
             people.append(decision)
 
-        paragraphs = [p for p in (details, "\n".join(people), status) if p]
+        paragraphs = [p for p in (details, status, "\n".join(people)) if p]
 
         # Whatever the fixed parts do not use is available to the description.
         spent = len(title) + sum(len(p) + 2 for p in paragraphs)
