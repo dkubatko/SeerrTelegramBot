@@ -24,6 +24,9 @@ EXTRA_LABELS = {
     "Requested Seasons": "Seasons",
 }
 
+# Extra fields left off the card entirely.
+HIDDEN_EXTRAS = {"Requested Quality"}
+
 # Shortest description worth keeping; below this the line is just noise.
 MIN_DESCRIPTION = 40
 
@@ -66,7 +69,9 @@ class RequestNotification:
         self.extra = [
             (EXTRA_LABELS.get(item.get("name"), item.get("name")), item.get("value"))
             for item in (payload.get("extra") or [])
-            if isinstance(item, dict) and item.get("name")
+            if isinstance(item, dict)
+            and item.get("name")
+            and item.get("name") not in HIDDEN_EXTRAS
         ]
 
     @property

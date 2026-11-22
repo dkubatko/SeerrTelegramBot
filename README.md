@@ -19,7 +19,7 @@ Works with Overseerr, Jellyseerr, and Seerr — they share the same API.
 ## What it does
 
 - Sends pending requests to one Telegram chat, with poster, title, requester,
-  requested seasons, and 4K flag.
+  and requested seasons.
 - Approves or declines in Seerr when you tap a button, then replaces the card
    with the outcome and who decided it, so the result arrives as a notification.
 - Follows the request onward: an approved card reads "Waiting for download",

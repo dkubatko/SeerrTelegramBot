@@ -635,8 +635,6 @@ class SeerrTelegramBot:
 
         requested_by = request.get("requestedBy") or {}
         extra: list[dict[str, str]] = []
-        if request.get("is4k"):
-            extra.append({"name": "Quality", "value": "4K"})
         seasons = [
             str(season.get("seasonNumber"))
             for season in (request.get("seasons") or [])

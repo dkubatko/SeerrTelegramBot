@@ -411,6 +411,10 @@ class TestPayloadParsing(unittest.TestCase):
         self.assertNotIn("Requested Seasons", text)
         self.assertIn("1, 2", text)
 
+    def test_quality_is_left_off_the_card(self):
+        text = RequestNotification(pending_payload(REQUESTS["3"])).pending_text(4096)
+        self.assertNotIn("Quality", text)
+
     def test_status_comes_before_the_people(self):
         notification = RequestNotification(pending_payload(REQUESTS["3"]))
         text = notification.resolved_text(
