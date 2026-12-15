@@ -249,6 +249,16 @@ class SeerrTelegramBot:
         if self.store.pop_decided(request_id) == decision:
             return
 
+        if (
+            decision == "approve"
+            and sent.decision == "approve"
+            and sent.status == STATUS_FAILED
+        ):
+            # Retrying a failed request in Seerr approves it again. The card
+            # goes back to waiting, still credited to whoever approved it.
+            await self._finalize_message(sent, "approve", sent.actor, STATUS_WAITING)
+            return
+
         if sent.decision == decision:
             # The card already says this. A repeated notification would only
             # re-credit it to the web UI, or undo a later "available".
@@ -303,6 +313,10 @@ class SeerrTelegramBot:
             return
         if sent.decision != "approve":
             return
+
+        # The approval is behind us, so a claim still waiting for its echo is
+        # stale. Left in place it would swallow the approval a retry sends.
+        self.store.pop_decided(str(notification.request_id))
 
         await self._finalize_message(sent, sent.decision, sent.actor, status)
 

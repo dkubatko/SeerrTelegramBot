@@ -840,6 +840,58 @@ class TestProgressStatus(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(status_paragraph(telegram.sent[-1]["text"]), "▶️ Available in Plex")
 
+    async def test_a_retry_puts_a_failed_card_back_to_waiting(self):
+        bot, telegram, _ = await self._approve()
+        await bot.handle_webhook(
+            {"notification_type": "MEDIA_FAILED", "request": {"request_id": "1"}}
+        )
+        before = len(telegram.sent)
+
+        # Seerr sends MEDIA_APPROVED again when a failed request is retried.
+        await bot.handle_webhook(
+            {"notification_type": "MEDIA_APPROVED", "request": {"request_id": "1"}}
+        )
+
+        self.assertEqual(len(telegram.sent), before + 1, "should re-send, not edit")
+        card = telegram.sent[-1]["text"]
+        self.assertEqual(status_paragraph(card), "⏳ Waiting for download")
+        self.assertNotIn("Failed to process", card)
+        self.assertIn("Approved by <b>@dan</b>", card, "the decider is preserved")
+
+        await bot.handle_webhook(
+            {"notification_type": "MEDIA_AVAILABLE", "request": {"request_id": "1"}}
+        )
+        self.assertEqual(status_paragraph(telegram.sent[-1]["text"]), "▶️ Available in Plex")
+
+    async def test_a_retried_auto_approved_card_stays_automatic(self):
+        bot, telegram, _ = build_bot()
+        await bot.handle_webhook(
+            pending_payload(REQUESTS["1"])
+            | {"notification_type": "MEDIA_AUTO_APPROVED"}
+        )
+        for kind in ("MEDIA_FAILED", "MEDIA_APPROVED"):
+            await bot.handle_webhook(
+                {"notification_type": kind, "request": {"request_id": "1"}}
+            )
+
+        card = telegram.sent[-1]["text"]
+        self.assertEqual(status_paragraph(card), "⏳ Waiting for download")
+        self.assertIn("Approved automatically", card)
+
+    async def test_a_repeat_approval_leaves_an_available_card_alone(self):
+        bot, telegram, _ = await self._approve()
+        await bot.handle_webhook(
+            {"notification_type": "MEDIA_AVAILABLE", "request": {"request_id": "1"}}
+        )
+        before = len(telegram.sent)
+
+        await bot.handle_webhook(
+            {"notification_type": "MEDIA_APPROVED", "request": {"request_id": "1"}}
+        )
+
+        self.assertEqual(len(telegram.sent), before)
+        self.assertEqual(status_paragraph(telegram.sent[-1]["text"]), "▶️ Available in Plex")
+
     async def test_failure_for_an_untracked_request_is_ignored(self):
         bot, telegram, _ = build_bot()
         status, _ = await bot.handle_webhook(
